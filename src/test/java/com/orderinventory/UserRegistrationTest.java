@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.jwt.secret=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 class UserRegistrationTest {
     @Autowired private UserService service;
     @Autowired private JdbcTemplate jdbc;
@@ -50,6 +50,67 @@ class UserRegistrationTest {
             assertEquals(1, jdbc.queryForObject(
                     "SELECT COUNT(*) FROM users WHERE email = ?", Integer.class, email));
         } finally {
+            jdbc.update("DELETE FROM refresh_tokens WHERE user_id IN (SELECT id FROM users WHERE email = ?)", email);
+            jdbc.update("DELETE FROM users WHERE email = ?", email);
+        }
+    }
+
+    @Test
+    void loginChecksPasswordAndAccountStatus() {
+        String email = "login-" + UUID.randomUUID() + "@example.test";
+        String password = "example-password-123";
+        try {
+            UserDTO.Response created = service.create(
+                    new UserDTO.Create("Login User", email, password, null, null));
+
+            UserDTO.LoginResponse login = service.login(new UserDTO.Login(email.toUpperCase(), password));
+            assertNotNull(login.accessToken());
+            assertNotNull(login.refreshToken());
+            assertEquals("Bearer", login.tokenType());
+            UserDTO.Response loggedIn = login.user();
+            assertEquals(created.id(), loggedIn.id());
+            assertNotNull(loggedIn.lastLoginAt());
+            assertNotNull(jdbc.queryForObject(
+                    "SELECT last_login_at FROM users WHERE id = ?", Object.class, created.id()));
+
+            ResponseStatusException wrongPassword = assertThrows(ResponseStatusException.class,
+                    () -> service.login(new UserDTO.Login(email, "wrong-password")));
+            assertEquals(HttpStatus.UNAUTHORIZED, wrongPassword.getStatusCode());
+
+            ResponseStatusException missingEmail = assertThrows(ResponseStatusException.class,
+                    () -> service.login(new UserDTO.Login("missing-" + email, password)));
+            assertEquals(HttpStatus.UNAUTHORIZED, missingEmail.getStatusCode());
+
+            jdbc.update("UPDATE users SET status = 'INACTIVE' WHERE id = ?", created.id());
+            ResponseStatusException inactive = assertThrows(ResponseStatusException.class,
+                    () -> service.login(new UserDTO.Login(email, password)));
+            assertEquals(HttpStatus.FORBIDDEN, inactive.getStatusCode());
+        } finally {
+            jdbc.update("DELETE FROM refresh_tokens WHERE user_id IN (SELECT id FROM users WHERE email = ?)", email);
+            jdbc.update("DELETE FROM users WHERE email = ?", email);
+        }
+    }
+
+    @Test
+    void refreshRotatesTokenAndRejectsReplay() {
+        String email = "refresh-" + UUID.randomUUID() + "@example.test";
+        String password = "example-password-123";
+        try {
+            service.create(new UserDTO.Create("Refresh User", email, password, null, null));
+            UserDTO.LoginResponse login = service.login(new UserDTO.Login(email, password));
+            UserDTO.LoginResponse refreshed = service.refresh(new UserDTO.Refresh(login.refreshToken()));
+            assertFalse(login.refreshToken().equals(refreshed.refreshToken()));
+            assertNotNull(refreshed.accessToken());
+
+            ResponseStatusException replay = assertThrows(ResponseStatusException.class,
+                    () -> service.refresh(new UserDTO.Refresh(login.refreshToken())));
+            assertEquals(HttpStatus.UNAUTHORIZED, replay.getStatusCode());
+
+            ResponseStatusException familyRevoked = assertThrows(ResponseStatusException.class,
+                    () -> service.refresh(new UserDTO.Refresh(refreshed.refreshToken())));
+            assertEquals(HttpStatus.UNAUTHORIZED, familyRevoked.getStatusCode());
+        } finally {
+            jdbc.update("DELETE FROM refresh_tokens WHERE user_id IN (SELECT id FROM users WHERE email = ?)", email);
             jdbc.update("DELETE FROM users WHERE email = ?", email);
         }
     }

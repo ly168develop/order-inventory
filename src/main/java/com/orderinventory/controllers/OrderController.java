@@ -6,6 +6,7 @@ import com.orderinventory.services.OrderService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,6 +41,7 @@ public class OrderController {
     }
 
     @GetMapping("/{orderId}")
+    @PreAuthorize("@access.canReadOrder(#orderId, authentication)")
     public ResponseEntity<ApiResponse<OrderDTO.Response>> getDetail(@PathVariable Long orderId) {
         OrderDTO.Response order = service.getDetail(orderId);
         return ResponseEntity
@@ -48,6 +50,7 @@ public class OrderController {
     }
 
     @PostMapping
+    @PreAuthorize("@access.canCreateOrder(#request, authentication)")
     public ResponseEntity<ApiResponse<OrderDTO.Response>> post(@Valid @RequestBody OrderDTO.Create request) {
         OrderDTO.Response order = service.create(request);
         return ResponseEntity
@@ -75,6 +78,7 @@ public class OrderController {
     }
 
     @PostMapping("/{orderId}/cancel")
+    @PreAuthorize("@access.canReadOrder(#orderId, authentication)")
     public ResponseEntity<ApiResponse<OrderDTO.Response>> cancel(@PathVariable Long orderId) {
         OrderDTO.Response order = service.cancel(orderId);
         return ResponseEntity

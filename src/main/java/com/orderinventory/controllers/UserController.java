@@ -6,6 +6,7 @@ import com.orderinventory.services.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
@@ -23,7 +24,7 @@ public class UserController {
     @GetMapping
     public ResponseEntity<ApiResponse<List<UserDTO.Response>>> get(){
         List<UserDTO.Response> results = service.get();
-        return ResponseEntity.status(HttpStatus.CREATED)
+        return ResponseEntity.status(HttpStatus.OK)
                 .body(new ApiResponse<>(
                         "Get users successfully",
                         results
@@ -39,5 +40,34 @@ public class UserController {
                         "User created successfully",
                         result
                 ));
+    }
+
+    @PatchMapping("/{userId}")
+    @PreAuthorize("@access.canUpdateUser(#userId, authentication)")
+    public ResponseEntity<ApiResponse<UserDTO.Response>> patch(@Valid @RequestBody UserDTO.Update request, @PathVariable Long userId){
+        UserDTO.Response result = service.update(request, userId);
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(new ApiResponse<>(
+                        "User updated successfully",
+                        result
+                ));
+    }
+
+//    Authentication
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponse<UserDTO.LoginResponse>> login(@Valid @RequestBody UserDTO.Login request){
+        UserDTO.LoginResponse result = service.login(request);
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(new ApiResponse<>(
+                        "User logged successfully",
+                        result
+                ));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<ApiResponse<UserDTO.LoginResponse>> refresh(@Valid @RequestBody UserDTO.Refresh request) {
+        UserDTO.LoginResponse result = service.refresh(request);
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(new ApiResponse<>("Token refreshed successfully", result));
     }
 }

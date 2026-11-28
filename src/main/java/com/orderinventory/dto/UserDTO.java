@@ -37,4 +37,21 @@ public final class UserDTO {
             @Size(max = 20) String phone,
             String address
     ) {}
+
+    public record Login(
+            @NotBlank @Email @Size(max = 255) String email,
+            @NotBlank @Size(max = 255) String password
+    ) {}
+
+    public record LoginResponse(
+            String accessToken,
+            String refreshToken,
+            String tokenType,
+            long expiresIn,
+            Response user
+    ) {}
+
+    public record Refresh(
+            @NotBlank @Size(max = 256) String refreshToken
+    ) {}
 }
